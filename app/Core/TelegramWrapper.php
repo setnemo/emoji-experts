@@ -85,7 +85,7 @@ class TelegramWrapper
         if (!$hookReg && !$cli) {
             if ($cli === false) {
                 try {
-                    $hook_url = "https://emoji.webhook.pp.ua";
+                    $hook_url = getenv('HOOK_URL');
                     $result = $this->bot->setWebhook($hook_url);
                     if ($result->isOk()) {
                         $this->cache()->set($key, $result->getDescription());
