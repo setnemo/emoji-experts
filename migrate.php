@@ -21,6 +21,8 @@ $command = 'up';
 $seedAfter = false;
 $steps = 1;
 $all = false;
+$seedLang = 'all';
+$seedFile = null;
 
 foreach ($args as $arg) {
     if ($arg === '--seed') {
@@ -29,13 +31,17 @@ foreach ($args as $arg) {
         $all = true;
     } elseif (strpos($arg, '--steps=') === 0) {
         $steps = max(1, (int) substr($arg, 8));
+    } elseif (strpos($arg, '--file=') === 0) {
+        $seedFile = substr($arg, 7);
+    } elseif (strpos($arg, '--lang=') === 0) {
+        $seedLang = substr($arg, 7);
     } elseif ($arg === '--help' || $arg === '-h') {
         echo <<<'TEXT'
 Usage:
-  php migrate.php [up] [--seed]             Run pending migrations (optionally seed emoji data)
-  php migrate.php rollback [--steps=N|--all] Rollback the last migration batch (or N batches / all)
-  php migrate.php status                    Show applied and pending migrations
-  php migrate.php seed                      Seed emoji_fix table from emoji.json
+  php migrate.php [up] [--seed] [--lang=all|en|uk] [--file=PATH]  Run pending migrations
+  php migrate.php rollback [--steps=N|--all]                       Rollback the last batch (or N / all)
+  php migrate.php status                                           Show applied and pending migrations
+  php migrate.php seed [--lang=all|en|uk] [--file=PATH]            Seed emoji_fix (default: all languages)
 
 TEXT;
         exit(0);
@@ -60,8 +66,8 @@ try {
                 }
             }
             if ($seedAfter) {
-                $count = $migrator->seed();
-                echo "Seeded emoji_fix: {$count} records processed.\n";
+                $count = $migrator->seed($seedLang, $seedFile);
+                echo "Seeded emoji_fix ({$seedLang}): {$count} records processed.\n";
             }
             break;
 
@@ -91,8 +97,8 @@ try {
             break;
 
         case 'seed':
-            $count = $migrator->seed();
-            echo "Seeded emoji_fix: {$count} records processed.\n";
+            $count = $migrator->seed($seedLang, $seedFile);
+            echo "Seeded emoji_fix ({$seedLang}): {$count} records processed.\n";
             break;
 
         default:

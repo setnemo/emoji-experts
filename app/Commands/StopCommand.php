@@ -3,24 +3,17 @@
 namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use EmojiExperts\Core\App;
-use EmojiExperts\Core\Connection;
 use EmojiExperts\Core\DbRepository;
-use EmojiExperts\Game\YesNoGame;
+use EmojiExperts\Core\Lang;
 use EmojiExperts\Traits\Cacheable;
-use EmojiExperts\Traits\Translatable;
 use Longman\TelegramBot\Commands\SystemCommand;
-use Longman\TelegramBot\DB;
 use Longman\TelegramBot\Entities\Keyboard;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Entities\User;
 use Longman\TelegramBot\Exception\TelegramException;
 use Longman\TelegramBot\Request;
-use Slim\PDO\Database;
 
 /**
- * Start command
- *
- * Gets executed when a user first starts using the bot.
+ * Stop game command
  */
 class StopCommand extends SystemCommand
 {
@@ -32,7 +25,7 @@ class StopCommand extends SystemCommand
     /**
      * @var string
      */
-    protected $description = 'YesNo Answer command';
+    protected $description = 'Stop game command';
     /**
      * @var string
      */
@@ -40,7 +33,7 @@ class StopCommand extends SystemCommand
     /**
      * @var string
      */
-    protected $version = '1.1.0';
+    protected $version = '1.2.0';
     /**
      * @var bool
      */
@@ -61,20 +54,20 @@ class StopCommand extends SystemCommand
         $repo = App::get('repo');
 
         $true = json_decode($this->cache()->get("game_yes_no_{$userId}"), true);
+        $lang = Lang::normalize($true['lang'] ?? $repo->getUserLang($userId));
+        $score = 0;
+
         if ($true !== null) {
-            $gameId = $true['gameId'];
+            $gameId = (int) $true['gameId'];
             $game = $repo->getGameById($gameId);
 
-            $score = intval($game['score']);
+            $score = intval($game['score'] ?? 0);
             $this->cache()->del(["game_yes_no_errors_{$userId}"]);
             $this->cache()->del(["game_yes_no_{$userId}"]);
         }
-        $score = $score ?? 0;
-        $text = "✅ Awesome! Game stopped!\nYou score: $score\nPress Riddle button to start new game↘";
-        $buttonsGame = ['Top results', 'Main', 'Riddle',];
-        $keyboard = new Keyboard(
-            $buttonsGame
-        );
+
+        $text = sprintf(Lang::get($lang, 'game_stopped'), $score);
+        $keyboard = new Keyboard(...Lang::postGameKeyboardRows($lang));
         $keyboard->setResizeKeyboard(true);
         $data = [
             'chat_id' => $chat_id,

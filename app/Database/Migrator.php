@@ -148,7 +148,7 @@ SQL;
         return $result;
     }
 
-    public function seed(): int
+    public function seed(string $lang = 'all', ?string $customFile = null): int
     {
         $seederPath = $this->projectPath . '/database/seeders/EmojiSeeder.php';
         if (!is_file($seederPath)) {
@@ -160,7 +160,7 @@ SQL;
             throw new RuntimeException("Seeder {$seederPath} must return a callable.");
         }
 
-        return (int) $seeder($this->pdo, $this->projectPath);
+        return (int) $seeder($this->pdo, $this->projectPath, $lang, $customFile);
     }
 
     public function executeSql(string $sql): void

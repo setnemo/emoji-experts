@@ -3,24 +3,18 @@
 namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use EmojiExperts\Core\App;
-use EmojiExperts\Core\Connection;
 use EmojiExperts\Core\DbRepository;
+use EmojiExperts\Core\Lang;
 use EmojiExperts\Game\YesNoGame;
 use EmojiExperts\Traits\Cacheable;
-use EmojiExperts\Traits\Translatable;
 use Longman\TelegramBot\Commands\SystemCommand;
-use Longman\TelegramBot\DB;
 use Longman\TelegramBot\Entities\Keyboard;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Entities\User;
 use Longman\TelegramBot\Exception\TelegramException;
 use Longman\TelegramBot\Request;
-use Slim\PDO\Database;
 
 /**
- * Start command
- *
- * Gets executed when a user first starts using the bot.
+ * YesNo answer command
  */
 class YesNoAnswerCommand extends SystemCommand
 {
@@ -40,7 +34,7 @@ class YesNoAnswerCommand extends SystemCommand
     /**
      * @var string
      */
-    protected $version = '1.1.0';
+    protected $version = '1.2.0';
     /**
      * @var bool
      */
@@ -61,54 +55,50 @@ class YesNoAnswerCommand extends SystemCommand
         $repo = App::get('repo');
 
         $true = json_decode($this->cache()->get("game_yes_no_{$userId}"), true);
+        $lang = Lang::normalize($true['lang'] ?? $repo->getUserLang($userId));
+
         if ($true !== null) {
-            $gameId = $true['gameId'];
+            $gameId = (int) $true['gameId'];
             $game = $repo->getGameById($gameId);
 
-            $input = $message->getText();
-            $score = intval($game['score']);
-            if ($true['true'] == $input) {
+            $action = Lang::resolveAction(trim($message->getText()));
+            $normalizedInput = ($action === 'yes') ? 'Yes' : (($action === 'no') ? 'No' : null);
+            $score = intval($game['score'] ?? 0);
+
+            if ($normalizedInput !== null && $true['true'] === $normalizedInput) {
                 ++$score;
-                $text = "✅ Awesome! You guessed!✅\nYou score: $score";
-                $repo->updateGame($userId, $gameId, $score, DbRepository::YES_NO_GAME_MODE);
-            } elseif ("Don't know" === $input) {
-                // skip
-                $thatWas = $true['true'] == 'Yes' ? 'true' : 'not true';
-                $text = "That was <code>{$thatWas}</code>\nYou score: {$score}";
+                $text = sprintf(Lang::get($lang, 'answer_correct'), $score);
+                $repo->updateGame($userId, $gameId, $score, DbRepository::YES_NO_GAME_MODE, $lang);
+            } elseif ($action === 'dont_know') {
+                $thatWas = $true['true'] === 'Yes'
+                    ? Lang::get($lang, 'true_word')
+                    : Lang::get($lang, 'false_word');
+                $text = sprintf(Lang::get($lang, 'answer_skip'), $thatWas, $score);
             } else {
                 $this->cache()->incr("game_yes_no_errors_{$userId}");
-                $text = "❌ Incorrect!❌\nYou score: {$score}";
+                $text = sprintf(Lang::get($lang, 'answer_wrong'), $score);
             }
 
-            $errors = $this->cache()->get("game_yes_no_errors_{$userId}");
-            if ($errors == 3) {
+            $errors = (int) $this->cache()->get("game_yes_no_errors_{$userId}");
+            if ($errors >= 3) {
                 $this->clearCache($userId);
-                $buttonsGame = ['Top results', 'Main', 'Riddle',];
-                $text = "⛔️GAME OVER⛔️\n⛔️SCORE: {$score}⛔️";
-                $keyboard = new Keyboard(
-                    $buttonsGame
-                );
+                $text = sprintf(Lang::get($lang, 'game_over'), $score);
+                $keyboard = new Keyboard(...Lang::postGameKeyboardRows($lang));
             } else {
-                $em = (new YesNoGame($userId, $gameId))->getEmojiForYesNo($userId, $gameId);
+                $em = (new YesNoGame($userId, $gameId, $lang))->getEmojiForYesNo($userId, $gameId, $lang);
 
                 $emoji = trim($em['emoji']);
-                $name = $em['name'];
-                $text .= "\n\n{$emoji}{$emoji}{$emoji}\n\n Does this emoji mean <code>{$name}</code>?";
-                $buttonsGame = ['No', "Don't know", 'Yes'];
-                if (mt_rand(0, 9) < 5) {
-                    $buttonsGame = ['Yes', "Don't know", 'No'];
-                }
-                $buttons = ['Top results', 'Stop'];
-                $keyboard = new Keyboard(
-                    $buttons,
-                    $buttonsGame
-                );
+                $name = htmlspecialchars($em['name'], ENT_QUOTES, 'UTF-8');
+                $prompt = sprintf(Lang::get($lang, 'question_prompt'), $name);
+                $text .= "\n\n{$emoji}{$emoji}{$emoji}\n\n{$prompt}";
+                $keyboard = new Keyboard(...Lang::gameKeyboardRows($lang, true));
             }
         } else {
             $this->clearCache($userId);
-            $text = 'Sorry, game not found in cache. Press <code>Riddle</code> button to start new game↘';
-            $keyboard = new Keyboard(['Top results', 'Main', 'Riddle']);
+            $text = Lang::get($lang, 'game_not_found');
+            $keyboard = new Keyboard(...Lang::postGameKeyboardRows($lang));
         }
+
         $keyboard->setResizeKeyboard(true);
         $data = [
             'chat_id' => $chat_id,

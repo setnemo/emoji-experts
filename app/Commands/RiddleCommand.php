@@ -3,24 +3,18 @@
 namespace Longman\TelegramBot\Commands\SystemCommands;
 
 use EmojiExperts\Core\App;
-use EmojiExperts\Core\Connection;
 use EmojiExperts\Core\DbRepository;
+use EmojiExperts\Core\Lang;
 use EmojiExperts\Game\YesNoGame;
 use EmojiExperts\Traits\Cacheable;
-use EmojiExperts\Traits\Translatable;
 use Longman\TelegramBot\Commands\SystemCommand;
-use Longman\TelegramBot\DB;
 use Longman\TelegramBot\Entities\Keyboard;
 use Longman\TelegramBot\Entities\ServerResponse;
-use Longman\TelegramBot\Entities\User;
 use Longman\TelegramBot\Exception\TelegramException;
 use Longman\TelegramBot\Request;
-use Slim\PDO\Database;
 
 /**
- * Start command
- *
- * Gets executed when a user first starts using the bot.
+ * Riddle (Yes/No) start command
  */
 class RiddleCommand extends SystemCommand
 {
@@ -40,7 +34,7 @@ class RiddleCommand extends SystemCommand
     /**
      * @var string
      */
-    protected $version = '1.1.0';
+    protected $version = '1.2.0';
     /**
      * @var bool
      */
@@ -59,19 +53,19 @@ class RiddleCommand extends SystemCommand
         $userId = $message->getFrom()->getId();
 
         /** @var DbRepository $repo */
-        $repo = Connection::getRepository();
+        $repo = App::get('repo');
+        $lang = $repo->getUserLang($userId);
 
-        $game = $repo->startNewGame($message->getFrom()->getId(), DbRepository::YES_NO_GAME_MODE);
-        $gameId = $game['id'];
-        $em = (new YesNoGame($userId, $game['id']))->getEmojiForYesNo($userId, $gameId);
+        $game = $repo->startNewGame($userId, DbRepository::YES_NO_GAME_MODE, $lang);
+        $gameId = (int) $game['id'];
+        $em = (new YesNoGame($userId, $gameId, $lang))->getEmojiForYesNo($userId, $gameId, $lang);
         $this->cache()->set("game_yes_no_errors_{$userId}", 0, 'EX', 300);
         $emoji = trim($em['emoji']);
-        $name = $em['name'];
-        $text = "{$emoji}{$emoji}{$emoji}\n\n Does this emoji mean <code>{$name}</code>?";
-        $buttons = ['No', "Don't know", 'Yes'];
-        $keyboard = new Keyboard(
-            $buttons
-        );
+        $name = htmlspecialchars($em['name'], ENT_QUOTES, 'UTF-8');
+        $prompt = sprintf(Lang::get($lang, 'question_prompt'), $name);
+        $text = "{$emoji}{$emoji}{$emoji}\n\n{$prompt}";
+
+        $keyboard = new Keyboard(...Lang::gameKeyboardRows($lang, false));
         $keyboard->setResizeKeyboard(true);
         $data = [
             'chat_id' => $chat_id,
