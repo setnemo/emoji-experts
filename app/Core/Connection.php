@@ -22,8 +22,10 @@ class Connection
     {
         if (static::$connection === null) {
             $dbhost = getenv('DB_HOST');
+            $dbport = getenv('DB_PORT');
             $dbname = getenv('DB_NAME');
-            $dsn = "mysql:host={$dbhost};dbname={$dbname};charset=utf8";
+            $portPart = ($dbport !== false && $dbport !== '') ? ";port={$dbport}" : '';
+            $dsn = "mysql:host={$dbhost}{$portPart};dbname={$dbname};charset=utf8mb4";
             $usr = getenv('DB_USERNAME');
             $pwd = getenv('DB_PASSWORD');
             self::$connection = new Database($dsn, $usr, $pwd);
